@@ -15,7 +15,7 @@ class Settings(BaseSettings):
 
     ai_provider: str = "auto"
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-helium"
 
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"

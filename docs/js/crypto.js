@@ -11,7 +11,7 @@ export const DEFAULT_DISCLOSURE =
   "이 포스팅은 토스 쉐어링크 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.";
 
 export const DEFAULT_PREFS = {
-  model: "gemini-2.5-flash",
+  model: "gemini-helium",
   disclosureText: DEFAULT_DISCLOSURE,
   defaultTone: "honest",
   defaultCategory: "생활용품",

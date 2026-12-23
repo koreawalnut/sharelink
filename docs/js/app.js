@@ -785,14 +785,21 @@ $("btn-settings-test-key").addEventListener("click", async () => {
   btn.disabled = true;
   btn.textContent = "테스트 중...";
   try {
-    await testGeminiApiKey(key, $("set-model").value);
-    showToast("✅ Gemini API 키 연결 성공!");
+    const targetModel = $("set-model").value.trim() || state.prefs.model || "gemini-helium";
+    await testGeminiApiKey(key, targetModel);
+    showToast(`✅ Gemini 연결 성공! (${targetModel})`);
   } catch (err) {
     showToast(`❌ 연결 실패: ${err.message}`);
   } finally {
     btn.disabled = false;
     btn.textContent = "연결 테스트";
   }
+});
+
+document.querySelectorAll(".model-chip").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    $("set-model").value = chip.dataset.model || "gemini-helium";
+  });
 });
 
 $("btn-settings-demo").addEventListener("click", () => {
@@ -813,12 +820,14 @@ $("btn-settings-clear").addEventListener("click", () => {
 });
 
 $("btn-settings-save-prefs").addEventListener("click", () => {
+  const modelVal = $("set-model").value.trim().replace(/^models\//, "") || "gemini-helium";
+  $("set-model").value = modelVal;
   state.prefs = savePrefs({
-    model: $("set-model").value,
+    model: modelVal,
     disclosureText: $("set-disclosure").value.trim() || state.prefs.disclosureText,
   });
   updateHeaderStatus();
-  showToast("환경설정을 저장했습니다.");
+  showToast(`환경설정을 저장했습니다. (모델: ${modelVal})`);
 });
 
 // ---------- Bottom navigation ----------

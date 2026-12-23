@@ -77,6 +77,7 @@ def generate_blog_content(
     user_memo: str,
     images: list[UploadedImageInfo],
     requested_provider: str | None = None,
+    gemini_model: str | None = None,
     uploads_root: Path | None = None,
 ) -> tuple[GeneratedBlogContent, str]:
     """선택된 AI 제공자로 구조화된 네이버 블로그 리뷰를 생성한다."""
@@ -85,6 +86,7 @@ def generate_blog_content(
     image_paths = [root / post_id / img.filename for img in images]
 
     if provider == "gemini":
+        selected_model = (gemini_model or settings.gemini_model or "gemini-helium").strip().removeprefix("models/")
         return (
             _generate_with_gemini(
                 product_name=product_name,
@@ -94,8 +96,9 @@ def generate_blog_content(
                 user_memo=user_memo,
                 images=images,
                 image_paths=image_paths,
+                model_name=selected_model,
             ),
-            "gemini",
+            f"gemini:{selected_model}",
         )
 
     if provider == "openai":
@@ -134,6 +137,7 @@ def _generate_with_gemini(
     user_memo: str,
     images: list[UploadedImageInfo],
     image_paths: list[Path],
+    model_name: str = "gemini-helium",
 ) -> GeneratedBlogContent:
     from google import genai
     from google.genai import types
@@ -158,7 +162,7 @@ def _generate_with_gemini(
             contents.append(pil_img)
 
         response = client.models.generate_content(
-            model=settings.gemini_model,
+            model=model_name or settings.gemini_model,
             contents=contents,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",

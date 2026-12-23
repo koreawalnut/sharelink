@@ -75,6 +75,7 @@ def create_app(
                 "active_provider": settings.resolved_ai_provider(),
                 "gemini_configured": bool(settings.gemini_api_key),
                 "openai_configured": bool(settings.openai_api_key),
+                "default_gemini_model": settings.gemini_model,
                 "default_disclosure": settings.default_disclosure,
                 "max_image_count": settings.max_image_count,
             },
@@ -121,6 +122,7 @@ def create_app(
         sub_tag: str = Form(""),
         disclosure_text: str = Form(""),
         ai_provider: str = Form("auto"),
+        gemini_model: str = Form(""),
         images: list[UploadFile] = File(...),
     ) -> PostRecord:
         clean_name = product_name.strip()
@@ -159,6 +161,7 @@ def create_app(
                 user_memo=user_memo.strip(),
                 images=saved_images,
                 requested_provider=ai_provider,
+                gemini_model=gemini_model.strip() or None,
                 uploads_root=resolved_uploads,
             )
         except Exception as exc:

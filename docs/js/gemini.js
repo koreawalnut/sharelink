@@ -117,7 +117,7 @@ ${memoBlock}
 
 export async function generateWithGemini({
   apiKey,
-  model = "gemini-2.5-flash",
+  model = "gemini-helium",
   productName,
   category,
   priceText,
@@ -125,7 +125,7 @@ export async function generateWithGemini({
   userMemo,
   photos,
 }) {
-  const cleanModel = (model || "gemini-2.5-flash").trim();
+  const cleanModel = (model || "gemini-helium").trim().replace(/^models\//, "");
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     cleanModel
   )}:generateContent`;
@@ -177,8 +177,8 @@ export async function generateWithGemini({
   return normalizeContent(JSON.parse(text), productName, photos);
 }
 
-export async function testGeminiApiKey(apiKey, model = "gemini-2.5-flash") {
-  const cleanModel = (model || "gemini-2.5-flash").trim();
+export async function testGeminiApiKey(apiKey, model = "gemini-helium") {
+  const cleanModel = (model || "gemini-helium").trim().replace(/^models\//, "");
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     cleanModel
   )}:generateContent`;
