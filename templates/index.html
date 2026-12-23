@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>토스 쉐어링크 × 네이버 블로그 스튜디오</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand-mark">
+        <span class="dot-toss"></span>
+        <span class="dot-naver"></span>
+      </div>
+      <div>
+        <h1>토스 쉐어링크 × 네이버 블로그 스튜디오</h1>
+        <p class="subtitle">사진 + 쉐어링크 + 실사용 메모 → 네이버 스마트에디터 ONE 반자동 리뷰 생성</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="provider-badge provider-{{ active_provider }}">
+        {% if active_provider == 'gemini' %}
+          Gemini Vision 연결됨
+        {% elif active_provider == 'openai' %}
+          OpenAI Vision 연결됨
+        {% else %}
+          데모 모드 (API 키 미설정)
+        {% endif %}
+      </span>
+      <button id="btn-new-post" class="btn btn-primary">+ 새 포스팅</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- 좌측 사이드바: 저장된 포스팅 이력 -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <h2>포스팅 이력</h2>
+        <span id="history-count" class="badge">0</span>
+      </div>
+      <div id="history-list" class="history-list">
+        <div class="empty-hint">아직 생성된 글이 없습니다.</div>
+      </div>
+    </aside>
+
+    <!-- 중앙 메인 영역 -->
+    <main class="main-area">
+      <!-- 1) 새 포스팅 생성 폼 -->
+      <section id="view-create" class="card">
+        <div class="section-head">
+          <h2>새 네이버 블로그 리뷰 만들기</h2>
+          <p class="help-text">
+            직접 촬영한 사진 3~5장과 짧은 실사용 메모를 넣으면 네이버 블로그 검색·모바일 가독성에 맞춘 초안을 만듭니다.
+          </p>
+        </div>
+
+        <form id="generate-form" class="form-grid">
+          <div class="form-group full">
+            <label for="image-input">상품 사진 업로드 <span class="req">*</span> (최대 {{ max_image_count }}장 · JPG/PNG/WEBP)</label>
+            <div id="dropzone" class="dropzone">
+              <input id="image-input" type="file" accept=".jpg,.jpeg,.png,.webp" multiple hidden />
+              <div class="dropzone-content">
+                <strong>여기로 사진을 드래그하거나 클릭해서 선택하세요</strong>
+                <span>자동으로 EXIF(위치/기기정보) 제거 및 네이버 권장 너비(1200px)로 최적화됩니다.</span>
+                <span class="policy-note">※ 토스쇼핑 상세페이지/썸네일 무단 크롭·가공은 약관 위반 소지가 있으니 직접 찍은 사진을 권장합니다.</span>
+              </div>
+            </div>
+            <div id="image-preview-grid" class="image-preview-grid"></div>
+          </div>
+
+          <div class="form-group">
+            <label for="product_name">상품명 (핵심 키워드 포함) <span class="req">*</span></label>
+            <input id="product_name" name="product_name" type="text" required placeholder="예: 미니 무선 휴대용 선풍기 2026" />
+          </div>
+
+          <div class="form-group">
+            <label for="category">카테고리</label>
+            <select id="category" name="category">
+              <option value="생활용품">생활용품</option>
+              <option value="주방용품">주방용품</option>
+              <option value="가전·IT">가전·IT</option>
+              <option value="식품·간식">식품·간식</option>
+              <option value="뷰티·패션">뷰티·패션</option>
+              <option value="반려동물">반려동물</option>
+              <option value="육아·리빙">육아·리빙</option>
+              <option value="기타">기타</option>
+            </select>
+          </div>
+
+          <div class="form-group full">
+            <label for="sharelink_url">토스 쉐어링크 URL <span class="req">*</span></label>
+            <input id="sharelink_url" name="sharelink_url" type="url" required placeholder="https://toss.im/... (토스 앱 '공개된 곳에 공유하기' 링크)" />
+            <small class="field-hint">블로그 게시용은 반드시 토스 앱의 <strong>공개된 곳에 공유하기</strong>로 발급된 링크를 사용하세요.</small>
+          </div>
+
+          <div class="form-group">
+            <label for="price_text">참고 가격대 (선택)</label>
+            <input id="price_text" name="price_text" type="text" placeholder="예: 19,900원대" />
+          </div>
+
+          <div class="form-group">
+            <label for="tone">블로그 말투</label>
+            <select id="tone" name="tone">
+              <option value="honest" selected>솔직·담백한 실사용 리뷰어</option>
+              <option value="friendly">친근한 이웃 블로거 (~했어요)</option>
+              <option value="informative">깔끔한 정보 정리형 (~습니다)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="sub_tag">성과 추적용 subTag (선택 · 영문/숫자/_/-)</label>
+            <input id="sub_tag" name="sub_tag" type="text" placeholder="비워두면 자동 생성 (예: naver_fan_01)" />
+          </div>
+
+          <div class="form-group">
+            <label for="ai_provider">AI 생성 엔진</label>
+            <select id="ai_provider" name="ai_provider">
+              <option value="auto" selected>자동 선택 (현재: {{ active_provider }})</option>
+              <option value="gemini" {% if not gemini_configured %}disabled{% endif %}>
+                Gemini Vision {% if not gemini_configured %}(.env 키 필요){% endif %}
+              </option>
+              <option value="openai" {% if not openai_configured %}disabled{% endif %}>
+                OpenAI Vision {% if not openai_configured %}(.env 키 필요){% endif %}
+              </option>
+              <option value="demo">데모 모드 (API 비용 없이 구조 체험)</option>
+            </select>
+          </div>
+
+          <div class="form-group full">
+            <label for="user_memo">실사용 메모 (2~5줄만 적어도 네이버 D.I.A.+ 품질이 크게 올라갑니다)</label>
+            <div class="memo-chips">
+              <button type="button" class="chip" data-snippet="구매 계기: ">+ 구매 계기</button>
+              <button type="button" class="chip" data-snippet="실물 첫인상/마감: ">+ 마감/첫인상</button>
+              <button type="button" class="chip" data-snippet="가장 좋았던 점: ">+ 장점</button>
+              <button type="button" class="chip" data-snippet="아쉬웠던 점: ">+ 아쉬운 점</button>
+            </div>
+            <textarea id="user_memo" name="user_memo" rows="4" placeholder="예:&#10;- 무게가 가벼워서 가방에 넣고 다니기 편했음&#10;- 1단 소음은 조용한데 3단은 도서관에서 쓰기엔 약간 큼&#10;- C타입 충전 지원해서 따로 케이블 안 챙겨도 됨"></textarea>
+          </div>
+
+          <div class="form-group full">
+            <label for="disclosure_text">대가성 문구 (토스 쉐어링크 필수 표기)</label>
+            <input id="disclosure_text" name="disclosure_text" type="text" value="{{ default_disclosure }}" />
+          </div>
+
+          <div class="form-actions full">
+            <button id="btn-generate" type="submit" class="btn btn-naver btn-lg">
+              ✨ AI 블로그 초안 생성하기
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- 2) 검수 & 네이버 발행 스튜디오 -->
+      <section id="view-studio" class="studio-grid hidden">
+        <div class="studio-main">
+          <!-- 원클릭 내보내기 액션바 -->
+          <div class="card export-bar">
+            <div class="export-buttons">
+              <button id="btn-copy-smarteditor" class="btn btn-naver">
+                📋 네이버 스마트에디터 서식 복사
+              </button>
+              <button id="btn-copy-title" class="btn btn-outline">제목 복사</button>
+              <a id="btn-download-zip" class="btn btn-toss" href="#" download>
+                📦 정리된 이미지 ZIP 다운로드
+              </a>
+              <button id="btn-save-edits" class="btn btn-primary">💾 수정사항 저장</button>
+            </div>
+            <label class="toggle-inline">
+              <input id="chk-photo-guides" type="checkbox" checked />
+              복사 시 본문에 <code>[여기에 사진 N 삽입]</code> 위치 안내 박스 포함
+            </label>
+          </div>
+
+          <!-- 제목 선택 & 편집 -->
+          <div class="card">
+            <div class="title-row">
+              <label for="edit-title">포스팅 제목</label>
+              <span id="title-char-count" class="muted">0자</span>
+            </div>
+            <input id="edit-title" type="text" class="title-input" />
+            <div id="title-candidates" class="candidate-list"></div>
+          </div>
+
+          <!-- 탭: 미리보기 / 직접 수정 / SNS·태그 -->
+          <div class="card">
+            <div class="tabs">
+              <button class="tab active" data-tab="preview">👀 네이버 블로그 미리보기</button>
+              <button class="tab" data-tab="editor">✏️ 본문 검수·수정</button>
+              <button class="tab" data-tab="sns">📣 태그 · 스레드 홍보글</button>
+            </div>
+
+            <!-- Tab 1: Preview -->
+            <div id="tab-preview" class="tab-panel active">
+              <div class="naver-frame">
+                <div class="naver-frame-bar">
+                  <span>Naver Blog 미리보기 (모바일 가독성 기준)</span>
+                  <span id="preview-provider-tag" class="badge"></span>
+                </div>
+                <article id="preview-article" class="naver-article"></article>
+              </div>
+            </div>
+
+            <!-- Tab 2: Structured Editor -->
+            <div id="tab-editor" class="tab-panel">
+              <div class="editor-stack">
+                <div class="form-group">
+                  <label for="edit-disclosure">대가성 문구 (필수)</label>
+                  <input id="edit-disclosure" type="text" />
+                </div>
+                <div class="form-group">
+                  <label for="edit-sharelink">토스 쉐어링크 URL</label>
+                  <input id="edit-sharelink" type="url" />
+                </div>
+                <div class="form-group">
+                  <label for="edit-quote">상단 인용구 요약</label>
+                  <input id="edit-quote" type="text" />
+                </div>
+                <div class="form-group">
+                  <label for="edit-intro">도입부 문단 (줄바꿈으로 문단 구분)</label>
+                  <textarea id="edit-intro" rows="4"></textarea>
+                </div>
+
+                <div id="edit-photo-sections" class="photo-sections-editor"></div>
+
+                <div class="two-col">
+                  <div class="form-group">
+                    <label for="edit-pros">좋았던 점 (한 줄에 하나)</label>
+                    <textarea id="edit-pros" rows="4"></textarea>
+                  </div>
+                  <div class="form-group">
+                    <label for="edit-cons">구매 전 고려할 점 / 아쉬운 점 (한 줄에 하나)</label>
+                    <textarea id="edit-cons" rows="4"></textarea>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="edit-recommended">이런 분께 추천해요 (한 줄에 하나)</label>
+                  <textarea id="edit-recommended" rows="3"></textarea>
+                </div>
+
+                <div id="edit-faqs" class="faqs-editor"></div>
+
+                <div class="form-group">
+                  <label for="edit-closing">마무리 문단 (줄바꿈으로 문단 구분)</label>
+                  <textarea id="edit-closing" rows="3"></textarea>
+                </div>
+                <div class="form-group">
+                  <label for="edit-cta">쉐어링크 CTA 문구</label>
+                  <input id="edit-cta" type="text" />
+                </div>
+                <div class="form-group">
+                  <label for="edit-tags">네이버 블로그 태그 (쉼표로 구분)</label>
+                  <input id="edit-tags" type="text" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab 3: Tags & SNS -->
+            <div id="tab-sns" class="tab-panel">
+              <div class="sns-box">
+                <div class="sns-head">
+                  <h3>네이버 블로그 태그 (쉼표 형식)</h3>
+                  <button class="btn btn-sm btn-outline" data-copy-target="out-tags-comma">복사</button>
+                </div>
+                <textarea id="out-tags-comma" rows="2" readonly></textarea>
+              </div>
+
+              <div class="sns-box">
+                <div class="sns-head">
+                  <h3>해시태그 (# 포함)</h3>
+                  <button class="btn btn-sm btn-outline" data-copy-target="out-hashtags">복사</button>
+                </div>
+                <textarea id="out-hashtags" rows="2" readonly></textarea>
+              </div>
+
+              <div class="sns-box">
+                <div class="sns-head">
+                  <h3>스레드 / SNS 초기 유입용 짧은 홍보글</h3>
+                  <button class="btn btn-sm btn-outline" data-copy-target="edit-threads">복사</button>
+                </div>
+                <textarea id="edit-threads" rows="5"></textarea>
+              </div>
+
+              <div class="sns-box">
+                <div class="sns-head">
+                  <h3>일반 텍스트 본문 (백업/메모용)</h3>
+                  <button class="btn btn-sm btn-outline" data-copy-target="out-plain-text">복사</button>
+                </div>
+                <textarea id="out-plain-text" rows="10" readonly></textarea>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 우측 패널: 약관·품질 점검 & 발행 관리 -->
+        <aside class="studio-rail">
+          <div class="card">
+            <div class="score-header">
+              <div>
+                <h3>발행 전 품질·약관 점검</h3>
+                <p id="compliance-stats" class="muted">공백 제외 0자</p>
+              </div>
+              <div id="compliance-score" class="score-pill">0점</div>
+            </div>
+            <ul id="compliance-list" class="compliance-list"></ul>
+          </div>
+
+          <div id="needs-check-card" class="card warn-card hidden">
+            <h3>🔍 직접 확인·보완할 사항</h3>
+            <ul id="needs-check-list" class="check-notes"></ul>
+          </div>
+
+          <div class="card">
+            <h3>네이버 블로그 발행 관리</h3>
+            <div class="form-group">
+              <label for="edit-status">상태</label>
+              <select id="edit-status">
+                <option value="draft">초안 (검수 중)</option>
+                <option value="published">발행 완료</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="edit-published-url">발행된 네이버 블로그 URL</label>
+              <input id="edit-published-url" type="url" placeholder="https://blog.naver.com/..." />
+            </div>
+            <div class="form-group">
+              <label for="edit-sub-tag">성과 추적 subTag</label>
+              <input id="edit-sub-tag" type="text" />
+            </div>
+            <button id="btn-save-status" class="btn btn-outline full-width">발행 상태 저장</button>
+          </div>
+
+          <div class="card guide-card">
+            <h3>⚡ 30초 네이버 발행 순서</h3>
+            <ol>
+              <li><strong>본문 검수·수정</strong> 탭에서 <code>[직접 확인]</code> 문구를 본인 경험으로 다듬고 저장합니다.</li>
+              <li><strong>정리된 이미지 ZIP</strong>을 받아 압축을 풉니다.</li>
+              <li><strong>네이버 스마트에디터 서식 복사</strong> 후 블로그 글쓰기 화면에 <code>Ctrl+V</code> 합니다.</li>
+              <li><code>[사진 N]</code> 위치에 번호대로 사진을 드래그해 넣고, 태그 복사 후 발행하세요.</li>
+            </ol>
+          </div>
+        </aside>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

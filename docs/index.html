@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#3182f6" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="쉐어링크 블로그" />
+  <title>토스 쉐어링크 × 네이버 블로그 PWA</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./css/app.css" />
+</head>
+<body>
+  <!-- 1) 초기 설정 / PIN 잠금 화면 -->
+  <div id="screen-gate" class="gate-screen hidden">
+    <div class="gate-card">
+      <div class="gate-brand">
+        <span class="dot-toss"></span>
+        <span class="dot-naver"></span>
+        <strong>쉐어링크 블로그 스튜디오</strong>
+      </div>
+
+      <!-- 최초 설정 뷰 -->
+      <div id="gate-setup" class="hidden">
+        <h1>내 폰 전용 리뷰 앱 설정</h1>
+        <p class="muted">
+          입력한 Gemini API 키와 초안은 <strong>현재 기기 내부에만</strong> 저장되며,
+          GitHub이나 외부 서버로 전송되지 않습니다.
+        </p>
+
+        <div class="field">
+          <label for="setup-api-key">Gemini API 키</label>
+          <input id="setup-api-key" type="password" autocomplete="off" placeholder="AIza..." />
+          <small class="hint">
+            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">
+              Google AI Studio에서 무료 API 키 발급받기 ↗
+            </a>
+          </small>
+        </div>
+
+        <label class="switch-row">
+          <input id="setup-use-pin" type="checkbox" checked />
+          <span><strong>PIN 잠금으로 AES-256 암호화 보관</strong> (권장)</span>
+        </label>
+
+        <div id="setup-pin-wrap" class="field">
+          <label for="setup-pin">잠금 PIN 번호 (숫자 4~8자리)</label>
+          <input id="setup-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="예: 1234" />
+        </div>
+
+        <div class="gate-actions">
+          <button id="btn-setup-save" class="btn btn-toss btn-block btn-lg">🔒 저장하고 시작하기</button>
+          <button id="btn-setup-demo" class="btn btn-outline btn-block">API 키 없이 데모로 먼저 체험</button>
+        </div>
+      </div>
+
+      <!-- PIN 잠금 해제 뷰 -->
+      <div id="gate-unlock" class="hidden">
+        <h1>PIN 잠금 해제</h1>
+        <p class="muted">암호화된 Gemini API 키를 사용하려면 PIN 번호를 입력하세요.</p>
+
+        <div class="field">
+          <label for="unlock-pin">PIN 번호</label>
+          <input id="unlock-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="숫자 4~8자리" />
+        </div>
+        <p id="unlock-error" class="error-text hidden"></p>
+
+        <div class="gate-actions">
+          <button id="btn-unlock" class="btn btn-toss btn-block btn-lg">잠금 해제</button>
+          <button id="btn-unlock-demo" class="btn btn-outline btn-block">임시로 데모 모드 열기</button>
+          <button id="btn-reset-vault" class="btn-link-danger">PIN을 잊었어요 (키 초기화)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2) 메인 앱 셸 -->
+  <div id="app-shell" class="app-shell hidden">
+    <header class="app-header">
+      <div class="header-left">
+        <span class="dot-toss"></span>
+        <span class="dot-naver"></span>
+        <span class="header-title">쉐어링크 블로그</span>
+      </div>
+      <div class="header-right">
+        <span id="mode-pill" class="pill pill-demo">데모</span>
+        <button id="btn-install-pwa" class="btn btn-sm btn-toss hidden">📲 설치</button>
+        <button id="btn-lock-app" class="btn btn-sm btn-outline hidden" title="잠금">🔒</button>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <!-- TAB 1: 새 리뷰 작성 -->
+      <section id="tab-create" class="tab-view active">
+        <div class="card">
+          <div class="card-head">
+            <h2>1. 상품 사진 올리기</h2>
+            <span id="photo-count-badge" class="pill">0 / 8장</span>
+          </div>
+          <p class="muted small">
+            전송 전 브라우저에서 자동으로 리사이즈 및 EXIF(위치정보)를 제거합니다.<br />
+            ※ 토스 상세페이지 무단 가공 대신 <strong>직접 찍은 사진 3~5장</strong>을 권장합니다.
+          </p>
+
+          <div class="photo-buttons">
+            <button type="button" id="btn-camera" class="btn btn-toss btn-lg">📷 카메라 촬영</button>
+            <button type="button" id="btn-gallery" class="btn btn-outline btn-lg">🖼️ 갤러리 선택</button>
+          </div>
+          <input id="input-camera" type="file" accept="image/*" capture="environment" hidden />
+          <input id="input-gallery" type="file" accept="image/*" multiple hidden />
+
+          <div id="photo-grid" class="photo-grid"></div>
+        </div>
+
+        <form id="create-form" class="card">
+          <h2>2. 상품 정보 & 실사용 메모</h2>
+
+          <div class="field">
+            <label for="f-product">상품명 (핵심 키워드 포함) <span class="req">*</span></label>
+            <input id="f-product" type="text" required placeholder="예: 미니 무선 휴대용 선풍기" />
+          </div>
+
+          <div class="field">
+            <label for="f-link">토스 쉐어링크 URL <span class="req">*</span></label>
+            <div class="input-with-btn">
+              <input id="f-link" type="url" required placeholder="https://toss.im/..." />
+              <button type="button" id="btn-paste-link" class="btn btn-sm btn-outline">붙여넣기</button>
+            </div>
+            <small class="hint">토스 앱의 <strong>공개된 곳에 공유하기</strong> 링크를 넣어 주세요.</small>
+          </div>
+
+          <div class="row-2">
+            <div class="field">
+              <label for="f-category">카테고리</label>
+              <select id="f-category">
+                <option value="생활용품">생활용품</option>
+                <option value="주방용품">주방용품</option>
+                <option value="가전·IT">가전·IT</option>
+                <option value="식품·간식">식품·간식</option>
+                <option value="뷰티·패션">뷰티·패션</option>
+                <option value="반려동물">반려동물</option>
+                <option value="육아·리빙">육아·리빙</option>
+                <option value="기타">기타</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="f-price">참고 가격대 (선택)</label>
+              <input id="f-price" type="text" placeholder="예: 19,900원대" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="f-tone">블로그 말투</label>
+            <select id="f-tone">
+              <option value="honest">솔직·담백한 실사용 리뷰어</option>
+              <option value="friendly">친근한 이웃 블로거 (~했어요)</option>
+              <option value="informative">깔끔한 정보 정리형 (~습니다)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="f-memo">실사용 메모 (2~4줄만 적어도 품질이 크게 올라갑니다)</label>
+            <div class="chips">
+              <button type="button" class="chip" data-memo="구매 계기: ">+ 구매 계기</button>
+              <button type="button" class="chip" data-memo="첫인상/마감: ">+ 마감</button>
+              <button type="button" class="chip" data-memo="좋았던 점: ">+ 장점</button>
+              <button type="button" class="chip" data-memo="아쉬운 점: ">+ 아쉬운 점</button>
+            </div>
+            <textarea id="f-memo" rows="4" placeholder="- 무게가 가벼워서 들고 다니기 편했음&#10;- 마감 깔끔한데 3단 소음은 살짝 있음"></textarea>
+          </div>
+
+          <button id="btn-generate" type="submit" class="btn btn-naver btn-block btn-lg">
+            ✨ AI 모바일 리뷰 생성하기
+          </button>
+        </form>
+      </section>
+
+      <!-- TAB 2: 모바일 네이버 블로그 앱 복사 & 발행 -->
+      <section id="tab-copy" class="tab-view">
+        <div id="copy-empty" class="card empty-card">
+          <p>아직 선택된 리뷰가 없습니다.</p>
+          <p class="muted small">하단 <strong>✨ 작성</strong> 탭에서 사진을 올려 초안을 만들거나, <strong>🗂️ 이력</strong>에서 불러오세요.</p>
+        </div>
+
+        <div id="copy-workspace" class="hidden">
+          <!-- 상단 요약 & 원클릭 액션 -->
+          <div class="card sticky-summary">
+            <div class="score-row">
+              <div>
+                <strong id="ws-product-name">상품명</strong>
+                <div id="ws-stats" class="muted small">0자 · 약 1분</div>
+              </div>
+              <button type="button" id="btn-toggle-compliance" class="score-badge">0점 ▾</button>
+            </div>
+
+            <div id="compliance-drawer" class="compliance-drawer hidden">
+              <ul id="ws-compliance-list" class="compliance-list"></ul>
+              <div id="ws-needs-check" class="warn-box hidden"></div>
+            </div>
+
+            <div class="quick-bar">
+              <button type="button" id="btn-copy-all" class="btn btn-naver">📋 전체 텍스트 복사</button>
+              <button type="button" id="btn-share-all" class="btn btn-outline hidden">📤 공유</button>
+              <button type="button" id="btn-save-post" class="btn btn-toss">💾 수정 저장</button>
+            </div>
+            <p class="muted tiny">
+              💡 네이버 블로그 앱을 함께 띄워두고 아래 STEP 순서대로 <strong>복사 → 붙여넣기</strong> 하세요.
+            </p>
+          </div>
+
+          <!-- STEP 1: 제목 -->
+          <div class="card step-card" data-step="title">
+            <div class="step-head">
+              <label class="step-check">
+                <input type="checkbox" class="done-chk" />
+                <span class="step-num">STEP 1</span>
+                <strong>제목</strong>
+              </label>
+              <button type="button" id="btn-copy-title" class="btn btn-sm btn-naver">📋 제목 복사</button>
+            </div>
+            <input id="ed-title" type="text" class="title-input" />
+            <div id="ws-title-candidates" class="cand-chips"></div>
+          </div>
+
+          <!-- STEP 2: 대가성 문구 + 도입부 -->
+          <div class="card step-card" data-step="intro">
+            <div class="step-head">
+              <label class="step-check">
+                <input type="checkbox" class="done-chk" />
+                <span class="step-num">STEP 2</span>
+                <strong>대가성 문구 + 도입부</strong>
+              </label>
+              <button type="button" id="btn-copy-intro" class="btn btn-sm btn-naver">📋 도입부 복사</button>
+            </div>
+            <div class="field">
+              <label for="ed-disclosure" class="small">대가성 문구 (필수)</label>
+              <input id="ed-disclosure" type="text" />
+            </div>
+            <textarea id="ed-intro-block" rows="5"></textarea>
+          </div>
+
+          <!-- STEP 3: 사진별 본문 카드들 -->
+          <div id="ws-photo-cards"></div>
+
+          <!-- STEP 4: 장단점 · FAQ · 마무리 -->
+          <div class="card step-card" data-step="summary">
+            <div class="step-head">
+              <label class="step-check">
+                <input type="checkbox" class="done-chk" />
+                <span class="step-num">STEP 4</span>
+                <strong>장단점 · FAQ · 마무리</strong>
+              </label>
+              <button type="button" id="btn-copy-summary" class="btn btn-sm btn-naver">📋 후반부 복사</button>
+            </div>
+            <textarea id="ed-summary-block" rows="9"></textarea>
+          </div>
+
+          <!-- STEP 5: 토스 쉐어링크 + 하단 대가성 -->
+          <div class="card step-card" data-step="link">
+            <div class="step-head">
+              <label class="step-check">
+                <input type="checkbox" class="done-chk" />
+                <span class="step-num">STEP 5</span>
+                <strong>토스 쉐어링크 & 하단 안내</strong>
+              </label>
+              <div class="btn-group">
+                <button type="button" id="btn-copy-url-only" class="btn btn-sm btn-toss">🔗 URL만</button>
+                <button type="button" id="btn-copy-link-block" class="btn btn-sm btn-naver">📋 안내+링크</button>
+              </div>
+            </div>
+            <p class="muted tiny">네이버 앱 에디터의 <strong>링크 버튼</strong>에 넣을 때는 <strong>URL만</strong> 복사를 쓰면 깔끔한 링크 카드가 생성됩니다.</p>
+            <div class="field">
+              <label for="ed-sharelink" class="small">쉐어링크 URL</label>
+              <input id="ed-sharelink" type="url" />
+            </div>
+            <textarea id="ed-link-block" rows="3" readonly></textarea>
+          </div>
+
+          <!-- STEP 6: 태그 & 스레드 홍보글 -->
+          <div class="card step-card" data-step="tags">
+            <div class="step-head">
+              <label class="step-check">
+                <input type="checkbox" class="done-chk" />
+                <span class="step-num">STEP 6</span>
+                <strong>네이버 태그 · 스레드 홍보</strong>
+              </label>
+              <div class="btn-group">
+                <button type="button" id="btn-copy-tags" class="btn btn-sm btn-naver">📋 태그</button>
+                <button type="button" id="btn-copy-hashtags" class="btn btn-sm btn-outline">#해시태그</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="ed-tags" class="small">태그 (쉼표 구분)</label>
+              <input id="ed-tags" type="text" />
+            </div>
+            <div class="field">
+              <div class="row-between">
+                <label for="ed-threads" class="small">스레드/SNS 초기 유입용 짧은 글</label>
+                <button type="button" id="btn-copy-threads" class="btn btn-xs btn-outline">복사</button>
+              </div>
+              <textarea id="ed-threads" rows="4"></textarea>
+            </div>
+          </div>
+
+          <!-- 발행 상태 기록 -->
+          <div class="card">
+            <h3>발행 상태 기록</h3>
+            <div class="row-2">
+              <div class="field">
+                <label for="ed-status">상태</label>
+                <select id="ed-status">
+                  <option value="draft">초안 (작성 중)</option>
+                  <option value="published">발행 완료</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="ed-subtag">subTag</label>
+                <input id="ed-subtag" type="text" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="ed-published-url">발행된 네이버 블로그 URL</label>
+              <input id="ed-published-url" type="url" placeholder="https://m.blog.naver.com/..." />
+            </div>
+            <button type="button" id="btn-save-status" class="btn btn-outline btn-block">발행 상태 저장</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: 저장된 이력 (IndexedDB) -->
+      <section id="tab-history" class="tab-view">
+        <div class="card">
+          <div class="card-head">
+            <h2>내 폰에 저장된 리뷰 이력</h2>
+            <div class="btn-group">
+              <button type="button" id="btn-export-json" class="btn btn-xs btn-outline">백업 내보내기</button>
+              <button type="button" id="btn-import-json" class="btn btn-xs btn-outline">복원</button>
+              <input id="input-import-json" type="file" accept=".json,application/json" hidden />
+            </div>
+          </div>
+          <p class="muted tiny">이력은 현재 기기 브라우저(IndexedDB)에만 저장됩니다. 기기 변경 전 JSON 백업을 권장합니다.</p>
+          <div id="history-list" class="history-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: 설정 (API 키, PIN 잠금, 모델, PWA 안내) -->
+      <section id="tab-settings" class="tab-view">
+        <div class="card">
+          <h2>Gemini API & 잠금 설정</h2>
+          <p id="settings-vault-status" class="muted small"></p>
+
+          <div class="field">
+            <label for="set-api-key">새 Gemini API 키 (변경 시 입력)</label>
+            <input id="set-api-key" type="password" autocomplete="off" placeholder="AIza..." />
+          </div>
+
+          <label class="switch-row">
+            <input id="set-use-pin" type="checkbox" checked />
+            <span>PIN 잠금으로 암호화 저장 (권장)</span>
+          </label>
+
+          <div id="set-pin-wrap" class="field">
+            <label for="set-pin">PIN 번호 (숫자 4~8자리)</label>
+            <input id="set-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="숫자 4~8자리" />
+          </div>
+
+          <div class="btn-row">
+            <button type="button" id="btn-settings-save-key" class="btn btn-toss">키/잠금 저장</button>
+            <button type="button" id="btn-settings-test-key" class="btn btn-outline">연결 테스트</button>
+          </div>
+
+          <div class="btn-row" style="margin-top:8px;">
+            <button type="button" id="btn-settings-demo" class="btn btn-sm btn-outline">데모 모드로 전환</button>
+            <button type="button" id="btn-settings-clear" class="btn btn-sm btn-danger-outline">키/PIN 완전 삭제</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>AI 모델 & 기본 문구</h2>
+          <div class="field">
+            <label for="set-model">Gemini 모델</label>
+            <select id="set-model">
+              <option value="gemini-2.5-flash">gemini-2.5-flash (빠름 · 추천)</option>
+              <option value="gemini-2.5-pro">gemini-2.5-pro (고품질)</option>
+              <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="set-disclosure">기본 대가성 문구</label>
+            <input id="set-disclosure" type="text" />
+          </div>
+          <button type="button" id="btn-settings-save-prefs" class="btn btn-naver btn-block">환경설정 저장</button>
+        </div>
+
+        <div class="card guide-card">
+          <h2>📱 휴대폰 앱처럼 설치하기 (PWA)</h2>
+          <ul class="guide-list">
+            <li><strong>아이폰 (Safari):</strong> 하단 <strong>공유 버튼(□↑)</strong> → <strong>홈 화면에 추가</strong> 탭</li>
+            <li><strong>안드로이드 (Chrome):</strong> 우측 상단 <strong>메뉴(⋮)</strong> → <strong>홈 화면에 추가 / 앱 설치</strong> 탭</li>
+            <li>설치 후에는 주소창 없이 일반 앱처럼 실행되며, 카메라 촬영 → 복사 → 네이버 블로그 앱 전환이 훨씬 빠릅니다.</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <!-- 하단 모바일 탭 바 -->
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-nav="create">
+        <span class="nav-ico">✨</span>
+        <span>작성</span>
+      </button>
+      <button class="nav-btn" data-nav="copy">
+        <span class="nav-ico">📋</span>
+        <span>복사</span>
+      </button>
+      <button class="nav-btn" data-nav="history">
+        <span class="nav-ico">🗂️</span>
+        <span>이력</span>
+      </button>
+      <button class="nav-btn" data-nav="settings">
+        <span class="nav-ico">⚙️</span>
+        <span>설정</span>
+      </button>
+    </nav>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
