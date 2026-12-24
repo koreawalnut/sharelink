@@ -17,6 +17,11 @@
     previewGrid: document.getElementById("image-preview-grid"),
     btnGenerate: document.getElementById("btn-generate"),
     userMemo: document.getElementById("user_memo"),
+    btnPreparePrompt: document.getElementById("btn-prepare-prompt"),
+    preparedPromptOutput: document.getElementById("prepared-prompt-output"),
+    btnPasteAiResult: document.getElementById("btn-paste-ai-result"),
+    rawAiResponse: document.getElementById("raw-ai-response"),
+    btnImportResult: document.getElementById("btn-import-result"),
 
     btnCopySmarteditor: document.getElementById("btn-copy-smarteditor"),
     btnCopyTitle: document.getElementById("btn-copy-title"),
@@ -244,6 +249,129 @@
     }
     const post = await res.json();
     renderStudio(post);
+  }
+
+  // ---------- Generation mode tabs (Manual SEO Prompt vs API) ----------
+  document.querySelectorAll(".mode-tab").forEach((tabBtn) => {
+    tabBtn.addEventListener("click", () => {
+      const mode = tabBtn.dataset.genMode;
+      document.querySelectorAll(".mode-tab").forEach((b) => b.classList.toggle("active", b === tabBtn));
+      document.querySelectorAll(".mode-panel").forEach((p) => {
+        p.classList.toggle("active", p.id === `panel-gen-${mode}`);
+      });
+    });
+  });
+
+  if (els.btnPreparePrompt) {
+    els.btnPreparePrompt.addEventListener("click", async () => {
+      const productName = document.getElementById("product_name").value.trim();
+      if (!productName) {
+        showToast("먼저 상품명을 입력해 주세요.");
+        document.getElementById("product_name").focus();
+        return;
+      }
+
+      const fd = new FormData();
+      fd.append("product_name", productName);
+      fd.append("category", document.getElementById("category").value);
+      fd.append("price_text", document.getElementById("price_text").value);
+      fd.append("tone", document.getElementById("tone").value);
+      fd.append("user_memo", els.userMemo.value);
+      fd.append("main_keyword", document.getElementById("main_keyword").value);
+      fd.append("sub_keywords", document.getElementById("sub_keywords").value);
+      fd.append("search_intent", document.getElementById("search_intent").value);
+      fd.append(
+        "image_names",
+        state.selectedFiles.map((f) => f.name).join("\n")
+      );
+      fd.append("image_count", String(Math.max(1, state.selectedFiles.length || 3)));
+
+      els.btnPreparePrompt.disabled = true;
+      try {
+        const res = await fetch("/api/posts/prepare-prompt", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.detail || "프롬프트 생성에 실패했습니다.");
+          return;
+        }
+        els.preparedPromptOutput.value = data.prompt_text;
+        try {
+          await navigator.clipboard.writeText(data.prompt_text);
+          showToast("SEO 프롬프트가 생성되어 클립보드에 복사되었습니다! 웹 AI에 사진과 함께 붙여넣으세요.");
+        } catch {
+          showToast("SEO 프롬프트가 생성되었습니다. 아래 텍스트를 복사해 사용해 주세요.");
+        }
+      } catch (err) {
+        showToast(`오류: ${err.message}`);
+      } finally {
+        els.btnPreparePrompt.disabled = false;
+      }
+    });
+  }
+
+  if (els.btnPasteAiResult) {
+    els.btnPasteAiResult.addEventListener("click", async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text) {
+          els.rawAiResponse.value = text;
+          showToast("클립보드 내용을 붙여넣었습니다.");
+        }
+      } catch {
+        showToast("입력창을 클릭해 Ctrl+V로 직접 붙여넣어 주세요.");
+      }
+    });
+  }
+
+  if (els.btnImportResult) {
+    els.btnImportResult.addEventListener("click", async () => {
+      if (!state.selectedFiles.length) {
+        showToast("상품 사진을 최소 1장 이상 추가해 주세요.");
+        return;
+      }
+      const productName = document.getElementById("product_name").value.trim();
+      const sharelinkUrl = document.getElementById("sharelink_url").value.trim();
+      const rawAi = els.rawAiResponse.value.trim();
+      if (!productName || !sharelinkUrl) {
+        showToast("상품명과 토스 쉐어링크 URL을 입력해 주세요.");
+        return;
+      }
+      if (!rawAi) {
+        showToast("웹 AI가 생성한 JSON 응답을 2단계 입력창에 붙여넣어 주세요.");
+        els.rawAiResponse.focus();
+        return;
+      }
+
+      const fd = new FormData(els.form);
+      fd.append("raw_ai_response", rawAi);
+      state.selectedFiles.forEach((f) => fd.append("images", f, f.name));
+
+      els.btnImportResult.disabled = true;
+      const orig = els.btnImportResult.textContent;
+      els.btnImportResult.textContent = "⏳ JSON 파싱 및 이미지 최적화 중...";
+
+      try {
+        const res = await fetch("/api/posts/import-result", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.detail || "AI 결과 적용에 실패했습니다.");
+          return;
+        }
+        state.selectedFiles = [];
+        renderSelectedFiles();
+        els.form.reset();
+        els.preparedPromptOutput.value = "";
+        els.rawAiResponse.value = "";
+        showToast("외부 AI 결과가 적용되었습니다! SEO·약관 점수를 확인해 보세요.");
+        renderStudio(data);
+        await loadHistory();
+      } catch (err) {
+        showToast(`네트워크 오류: ${err.message}`);
+      } finally {
+        els.btnImportResult.disabled = false;
+        els.btnImportResult.textContent = orig;
+      }
+    });
   }
 
   // ---------- Generate post ----------

@@ -47,10 +47,24 @@ class PostRepository:
                     content_json TEXT NOT NULL,
                     selected_title TEXT NOT NULL,
                     status TEXT NOT NULL DEFAULT 'draft',
-                    published_url TEXT NOT NULL DEFAULT ''
+                    published_url TEXT NOT NULL DEFAULT '',
+                    main_keyword TEXT NOT NULL DEFAULT '',
+                    sub_keywords_json TEXT NOT NULL DEFAULT '[]',
+                    search_intent TEXT NOT NULL DEFAULT ''
                 )
                 """
             )
+            existing_cols = {
+                row["name"] for row in conn.execute("PRAGMA table_info(posts)").fetchall()
+            }
+            if "main_keyword" not in existing_cols:
+                conn.execute("ALTER TABLE posts ADD COLUMN main_keyword TEXT NOT NULL DEFAULT ''")
+            if "sub_keywords_json" not in existing_cols:
+                conn.execute(
+                    "ALTER TABLE posts ADD COLUMN sub_keywords_json TEXT NOT NULL DEFAULT '[]'"
+                )
+            if "search_intent" not in existing_cols:
+                conn.execute("ALTER TABLE posts ADD COLUMN search_intent TEXT NOT NULL DEFAULT ''")
             conn.commit()
 
     def create(self, post: PostRecord) -> PostRecord:
@@ -64,8 +78,8 @@ class PostRepository:
                     id, created_at, updated_at, product_name, category, price_text,
                     tone, sharelink_url, sub_tag, user_memo, disclosure_text,
                     ai_provider, images_json, content_json, selected_title,
-                    status, published_url
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    status, published_url, main_keyword, sub_keywords_json, search_intent
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     post.id,
@@ -85,6 +99,9 @@ class PostRepository:
                     post.selected_title,
                     post.status,
                     post.published_url,
+                    post.main_keyword,
+                    json.dumps(post.sub_keywords, ensure_ascii=False),
+                    post.search_intent,
                 ),
             )
             conn.commit()
@@ -137,7 +154,10 @@ class PostRepository:
                     content_json = ?,
                     selected_title = ?,
                     status = ?,
-                    published_url = ?
+                    published_url = ?,
+                    main_keyword = ?,
+                    sub_keywords_json = ?,
+                    search_intent = ?
                 WHERE id = ?
                 """,
                 (
@@ -149,6 +169,9 @@ class PostRepository:
                     post.selected_title,
                     post.status,
                     post.published_url,
+                    post.main_keyword,
+                    json.dumps(post.sub_keywords, ensure_ascii=False),
+                    post.search_intent,
                     post.id,
                 ),
             )
@@ -165,6 +188,8 @@ class PostRepository:
     def _row_to_record(row: sqlite3.Row) -> PostRecord:
         images = [UploadedImageInfo.model_validate(item) for item in json.loads(row["images_json"])]
         content = GeneratedBlogContent.model_validate_json(row["content_json"])
+        row_keys = set(row.keys())
+        sub_keywords_raw = row["sub_keywords_json"] if "sub_keywords_json" in row_keys else "[]"
         return PostRecord(
             id=row["id"],
             created_at=row["created_at"],
@@ -178,6 +203,9 @@ class PostRepository:
             user_memo=row["user_memo"],
             disclosure_text=row["disclosure_text"],
             ai_provider=row["ai_provider"],
+            main_keyword=row["main_keyword"] if "main_keyword" in row_keys else "",
+            sub_keywords=json.loads(sub_keywords_raw or "[]"),
+            search_intent=row["search_intent"] if "search_intent" in row_keys else "",
             images=images,
             content=content,
             selected_title=row["selected_title"],

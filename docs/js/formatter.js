@@ -1,9 +1,17 @@
 /**
- * 모바일 네이버 블로그 앱용 복사 블록 포매터 & 토스 쉐어링크 약관·품질 검증기
+ * 모바일 네이버 블로그 앱(STEP별 텍스트) + PC 네이버 스마트에디터 ONE(Rich HTML) 포매터 & SEO/약관 검증기
  */
 
 const TOSS_HOSTS = ["toss.im", "toss.me", "toss.shopping", "tosspayments.com"];
 const PLACEHOLDER_RE = /\[직접\s*(확인|입력|경험)[^\]]*\]/g;
+
+function escHtml(text) {
+  return String(text || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 
 export function validateSharelinkUrl(url) {
   const cleaned = (url || "").trim();
@@ -43,27 +51,21 @@ export function sanitizeSubTag(raw) {
     2,
     "0"
   )}`;
-  return `mnaver_${stamp}`;
+  return `naver_${stamp}`;
 }
 
-/**
- * 모바일 네이버 블로그 앱은 복잡한 HTML 붙여넣기 시 줄간격이 깨지기 쉬워
- * 깔끔한 텍스트 + 구간별 복사 카드 형태로 구성합니다.
- */
 export function buildMobileCopyBlocks(post) {
   const c = post.content;
   const photos = post.photos || [];
   const photoMap = new Map(photos.map((p) => [p.index, p]));
   const disc = (post.disclosureText || "").trim();
 
-  // 1) 도입부 블록 (상단 대가성 문구 + 요약 + 도입 문단)
   const introLines = [];
   if (disc) introLines.push(disc, "");
   if ((c.summary_quote || "").trim()) introLines.push(`“${c.summary_quote.trim()}”`, "");
   (c.intro_paragraphs || []).filter(Boolean).forEach((p) => introLines.push(p.trim(), ""));
   const introText = (post.customIntroText || "").trim() || introLines.join("\n").trim();
 
-  // 2) 사진별 본문 블록 (갤러리 사진 1장 넣고 바로 아래 붙여넣기용)
   const photoBlocks = (c.photo_sections || []).map((sec) => {
     const p = photoMap.get(sec.image_index);
     const lines = [];
@@ -76,11 +78,11 @@ export function buildMobileCopyBlocks(post) {
       name: p?.name || `사진 ${sec.image_index}`,
       subheading: sec.subheading || "",
       caption: sec.caption || "",
+      altText: sec.alt_text || "",
       copyText: lines.join("\n").trim(),
     };
   });
 
-  // 3) 장단점 · 추천 대상 · FAQ · 마무리 블록
   const summaryLines = ["■ 장점과 아쉬운 점 솔직 정리", ""];
   if ((c.pros || []).length) {
     summaryLines.push("👍 좋았던 점");
@@ -109,18 +111,15 @@ export function buildMobileCopyBlocks(post) {
   (c.closing_paragraphs || []).filter(Boolean).forEach((p) => summaryLines.push(p.trim(), ""));
   const summaryText = (post.customSummaryText || "").trim() || summaryLines.join("\n").trim();
 
-  // 4) 쉐어링크 + 하단 대가성 문구 블록
   const cta = (c.cta_label || "").trim() || "👉 토스쇼핑에서 상품 상세 보기";
   const linkLines = [cta, post.sharelinkUrl || ""];
   if (disc) linkLines.push("", `※ ${disc}`);
   const linkBlockText = linkLines.join("\n").trim();
 
-  // 5) 태그
   const cleanTags = (c.tags || []).map((t) => String(t).replace(/^#/, "").trim()).filter(Boolean);
   const tagsComma = cleanTags.join(", ");
   const hashtagsSpace = cleanTags.map((t) => `#${t.replace(/\s+/g, "")}`).join(" ");
 
-  // 6) 전체 한번에 복사 (모바일 앱 붙여넣기 후 사진만 사이에 끼워 넣는 방식)
   const fullParts = [introText, ""];
   photoBlocks.forEach((pb) => {
     fullParts.push(`[📷 여기에 사진 ${pb.imageIndex} 삽입]`, pb.copyText, "");
@@ -141,6 +140,196 @@ export function buildMobileCopyBlocks(post) {
     threadsPost: (c.threads_post || "").trim(),
     fullMobileText,
   };
+}
+
+/**
+ * PC 네이버 스마트에디터 ONE 붙여넣기용 Rich HTML 및 미리보기 HTML 생성
+ */
+export function buildPcHtml(post, { mode = "smarteditor_with_guides" } = {}) {
+  const c = post.content;
+  const blocks = buildMobileCopyBlocks(post);
+  const photos = post.photos || [];
+  const photoMap = new Map(photos.map((p) => [p.index, p]));
+  const disc = (post.disclosureText || "").trim();
+  const urlValid = validateSharelinkUrl(post.sharelinkUrl).valid;
+  const safeHref = urlValid ? escHtml((post.sharelinkUrl || "").trim()) : "#";
+  const parts = [];
+
+  if (mode === "preview") {
+    parts.push(
+      `<h1 style="font-size:23px;line-height:1.4;margin:0 0 14px;color:#111827;">${escHtml(
+        blocks.title
+      )}</h1>`
+    );
+  }
+
+  if (disc) {
+    parts.push(
+      `<p style="font-size:13px;color:#6b7280;background:#f8fafc;border:1px solid #e5e7eb;padding:10px 14px;border-radius:8px;margin:0 0 18px;line-height:1.6;">${escHtml(
+        disc
+      )}</p>`
+    );
+  }
+
+  if ((post.customIntroText || "").trim()) {
+    post.customIntroText
+      .split(/\n{2,}/)
+      .map((s) => s.trim())
+      .filter((s) => s && s !== disc)
+      .forEach((p) => {
+        if (p.startsWith("“") && p.endsWith("”")) {
+          parts.push(
+            `<blockquote style="border-left:4px solid #03c75a;margin:0 0 20px;padding:10px 16px;background:#f3fbf6;color:#1f2937;font-weight:600;line-height:1.7;">${escHtml(
+              p.slice(1, -1)
+            )}</blockquote>`
+          );
+        } else {
+          parts.push(
+            `<p style="margin:0 0 14px;line-height:1.85;font-size:16px;color:#222;">${escHtml(p)}</p>`
+          );
+        }
+      });
+  } else {
+    if ((c.summary_quote || "").trim()) {
+      parts.push(
+        `<blockquote style="border-left:4px solid #03c75a;margin:0 0 20px;padding:10px 16px;background:#f3fbf6;color:#1f2937;font-weight:600;line-height:1.7;">${escHtml(
+          c.summary_quote
+        )}</blockquote>`
+      );
+    }
+    (c.intro_paragraphs || []).filter(Boolean).forEach((p) => {
+      parts.push(
+        `<p style="margin:0 0 14px;line-height:1.85;font-size:16px;color:#222;">${escHtml(p)}</p>`
+      );
+    });
+  }
+
+  parts.push('<hr style="border:none;border-top:1px solid #e5e7eb;margin:22px 0;" />');
+
+  for (const sec of c.photo_sections || []) {
+    const p = photoMap.get(sec.image_index);
+    parts.push(
+      `<h2 style="font-size:19px;line-height:1.45;margin:22px 0 12px;color:#111827;">${escHtml(
+        sec.subheading
+      )}</h2>`
+    );
+    if (mode === "preview" && p?.thumbDataUrl) {
+      parts.push(
+        `<figure style="margin:12px 0 16px;text-align:center;"><img src="${p.thumbDataUrl}" alt="${escHtml(
+          sec.alt_text
+        )}" style="max-width:100%;border-radius:10px;border:1px solid #e5e7eb;" /><figcaption style="font-size:13px;color:#6b7280;margin-top:6px;">[사진 ${
+          sec.image_index
+        }] ${escHtml(sec.caption)}</figcaption></figure>`
+      );
+    } else if (mode === "smarteditor_with_guides") {
+      parts.push(
+        `<p style="margin:12px 0 14px;padding:10px 12px;background:#fffbeb;border:1px dashed #f59e0b;color:#92400e;font-size:14px;line-height:1.6;"><strong>📷 [여기에 사진 ${
+          sec.image_index
+        } 삽입: ${escHtml(p?.name || `사진_${sec.image_index}.jpg`)}]</strong><br/>추천 캡션: ${escHtml(
+          sec.caption
+        )}</p>`
+      );
+    }
+    (sec.body_paragraphs || []).filter(Boolean).forEach((para) => {
+      parts.push(
+        `<p style="margin:0 0 14px;line-height:1.85;font-size:16px;color:#222;">${escHtml(para)}</p>`
+      );
+    });
+  }
+
+  parts.push('<hr style="border:none;border-top:1px solid #e5e7eb;margin:22px 0;" />');
+
+  if ((post.customSummaryText || "").trim()) {
+    post.customSummaryText
+      .split(/\n{2,}/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .forEach((blk) => {
+        if (blk.startsWith("■ ")) {
+          parts.push(
+            `<h2 style="font-size:19px;line-height:1.45;margin:20px 0 10px;color:#111827;">${escHtml(
+              blk.slice(2)
+            )}</h2>`
+          );
+        } else {
+          parts.push(
+            `<p style="margin:0 0 14px;line-height:1.85;font-size:16px;color:#222;white-space:pre-line;">${escHtml(
+              blk
+            )}</p>`
+          );
+        }
+      });
+  } else {
+    parts.push(
+      '<h2 style="font-size:19px;line-height:1.45;margin:20px 0 12px;color:#111827;">장점과 아쉬운 점 솔직 정리</h2>'
+    );
+    if ((c.pros || []).length) {
+      parts.push('<p style="margin:0 0 8px;font-weight:700;color:#059669;">👍 좋았던 점</p>');
+      parts.push(
+        `<ul style="margin:0 0 16px;padding-left:20px;line-height:1.8;color:#222;">${c.pros
+          .filter(Boolean)
+          .map((x) => `<li>${escHtml(x)}</li>`)
+          .join("")}</ul>`
+      );
+    }
+    if ((c.cons || []).length) {
+      parts.push('<p style="margin:0 0 8px;font-weight:700;color:#d97706;">🤔 구매 전 고려할 점</p>');
+      parts.push(
+        `<ul style="margin:0 0 16px;padding-left:20px;line-height:1.8;color:#222;">${c.cons
+          .filter(Boolean)
+          .map((x) => `<li>${escHtml(x)}</li>`)
+          .join("")}</ul>`
+      );
+    }
+    if ((c.recommended_for || []).length) {
+      parts.push(
+        '<h3 style="font-size:17px;line-height:1.45;margin:18px 0 10px;color:#111827;">이런 분께 추천해요</h3>'
+      );
+      parts.push(
+        `<ul style="margin:0 0 16px;padding-left:20px;line-height:1.8;color:#222;">${c.recommended_for
+          .filter(Boolean)
+          .map((x) => `<li>${escHtml(x)}</li>`)
+          .join("")}</ul>`
+      );
+    }
+    if ((c.faqs || []).length) {
+      parts.push(
+        '<h3 style="font-size:17px;line-height:1.45;margin:18px 0 10px;color:#111827;">구매 전 체크포인트 (FAQ)</h3>'
+      );
+      c.faqs.forEach((f) => {
+        parts.push(
+          `<p style="margin:0 0 4px;font-weight:700;color:#111827;line-height:1.7;">Q. ${escHtml(
+            f.question
+          )}</p><p style="margin:0 0 14px;color:#374151;line-height:1.8;">A. ${escHtml(
+            f.answer
+          )}</p>`
+        );
+      });
+    }
+    parts.push('<hr style="border:none;border-top:1px solid #e5e7eb;margin:22px 0;" />');
+    (c.closing_paragraphs || []).filter(Boolean).forEach((p) => {
+      parts.push(
+        `<p style="margin:0 0 14px;line-height:1.85;font-size:16px;color:#222;">${escHtml(p)}</p>`
+      );
+    });
+  }
+
+  const cta = (c.cta_label || "").trim() || "👉 토스쇼핑에서 상품 상세 보기";
+  parts.push(
+    `<p style="margin:18px 0 12px;padding:14px 16px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;text-align:center;line-height:1.7;"><a href="${safeHref}" target="_blank" rel="noopener noreferrer" style="color:#1d4ed8;font-weight:700;font-size:16px;text-decoration:underline;">${escHtml(
+      cta
+    )}</a><br/><span style="font-size:12px;color:#64748b;word-break:break-all;">${escHtml(
+      post.sharelinkUrl || ""
+    )}</span></p>`
+  );
+
+  if (disc) {
+    parts.push(
+      `<p style="margin:14px 0 0;font-size:12px;color:#6b7280;line-height:1.6;">※ ${escHtml(disc)}</p>`
+    );
+  }
+
+  return parts.join("\n");
 }
 
 export function evaluateCompliance(post) {
@@ -180,7 +369,8 @@ export function evaluateCompliance(post) {
         : `현재 ${imgCount}장입니다. 네이버 블로그 노출을 위해 3~5장을 권장합니다.`,
   });
 
-  const titleLen = (post.selectedTitle || "").trim().length;
+  const titleText = (post.selectedTitle || "").trim();
+  const titleLen = titleText.length;
   const titleOk = titleLen >= 12 && titleLen <= 42;
   checks.push({
     key: "title_length",
@@ -210,7 +400,8 @@ export function evaluateCompliance(post) {
       : "너무 짧으면 홍보글 저품질 위험이 있습니다. 600자 이상을 권장합니다.",
   });
 
-  const balanced = (c.pros || []).filter(Boolean).length >= 2 && (c.cons || []).filter(Boolean).length >= 1;
+  const balanced =
+    (c.pros || []).filter(Boolean).length >= 2 && (c.cons || []).filter(Boolean).length >= 1;
   checks.push({
     key: "balanced",
     label: "장단점 균형 (신뢰도)",
@@ -242,6 +433,62 @@ export function evaluateCompliance(post) {
     level: tagsOk ? "ok" : "warn",
     message: tagsOk ? "검색 유입에 적절한 태그 수입니다." : "태그는 6~15개 구성을 권장합니다.",
   });
+
+  // SEO 키워드 점검
+  const mainKw = (post.mainKeyword || "").trim();
+  if (mainKw) {
+    const kwLower = mainKw.toLowerCase();
+    const idx = titleText.toLowerCase().indexOf(kwLower);
+    const titleKwOk = idx >= 0 && idx <= 16;
+    checks.push({
+      key: "seo_title_keyword",
+      label: `SEO 제목 키워드 ('${mainKw}')`,
+      passed: titleKwOk,
+      level: titleKwOk ? "ok" : "warn",
+      message: titleKwOk
+        ? `메인 키워드가 제목 앞쪽(${idx + 1}번째 글자)에 잘 배치되었습니다.`
+        : idx > 16
+        ? "메인 키워드가 제목 뒤쪽에 있습니다. 앞 15자 이내 배치를 권장합니다."
+        : `제목에 메인 키워드('${mainKw}')가 빠져 있습니다.`,
+    });
+
+    const bodyLower = fullBody.toLowerCase();
+    let kwCount = 0;
+    let pos = 0;
+    while ((pos = bodyLower.indexOf(kwLower, pos)) !== -1) {
+      kwCount += 1;
+      pos += kwLower.length;
+    }
+    const densityOk = kwCount >= 2 && kwCount <= 9;
+    checks.push({
+      key: "seo_body_density",
+      label: `SEO 본문 키워드 밀도 (${kwCount}회)`,
+      passed: densityOk,
+      level: densityOk ? "ok" : "warn",
+      message: densityOk
+        ? `본문에 ${kwCount}회 자연 분산 배치되었습니다. (권장 3~8회)`
+        : kwCount > 9
+        ? `${kwCount}회로 과도하게 반복됩니다. 키워드 도배 저품질에 유의하세요.`
+        : `${kwCount}회로 적습니다. 소제목·본문에 3~6회 자연스럽게 넣어 보세요.`,
+    });
+  }
+
+  const subs = (post.subKeywords || []).map((s) => String(s || "").trim()).filter(Boolean);
+  if (subs.length) {
+    const searchable = `${titleText}\n${fullBody}\n${(c.tags || []).join(" ")}`.toLowerCase();
+    const matched = subs.filter((s) => searchable.includes(s.toLowerCase()));
+    const subOk = matched.length >= Math.max(1, Math.ceil(subs.length / 2));
+    const missing = subs.filter((s) => !matched.includes(s));
+    checks.push({
+      key: "seo_sub_keywords",
+      label: `SEO 서브 키워드 (${matched.length}/${subs.length})`,
+      passed: subOk,
+      level: subOk ? "ok" : "warn",
+      message: subOk
+        ? `서브 키워드(${matched.join(", ")})가 자연스럽게 반영되었습니다.`
+        : `누락된 서브 키워드: ${missing.join(", ")}`,
+    });
+  }
 
   let score = 100;
   let hasError = false;

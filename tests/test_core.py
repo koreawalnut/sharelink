@@ -215,3 +215,112 @@ def test_formatter_and_compliance_placeholder_detection(tmp_path: Path) -> None:
     assert placeholder_chk.passed is False
     assert placeholder_chk.level == "warn"
 
+
+def test_seo_prompt_and_manual_ai_import_workflow(tmp_path: Path) -> None:
+    app = create_app(db_path=tmp_path / "test.db", uploads_dir=tmp_path / "uploads")
+    client = TestClient(app)
+
+    # 1) Prepare SEO prompt (API 비용 0원)
+    r_prompt = client.post(
+        "/api/posts/prepare-prompt",
+        data={
+            "product_name": "저소음 휴대용 미니 선풍기",
+            "category": "가전·IT",
+            "main_keyword": "휴대용 무선 선풍기",
+            "sub_keywords": "저소음 손풍기, 사무실 선풍기, C타입 충전",
+            "search_intent": "여름 출퇴근용 가볍고 조용한 선풍기 찾는 직장인",
+            "image_names": "01_front.jpg\n02_detail.jpg\n03_desk.jpg",
+            "image_count": "3",
+        },
+    )
+    assert r_prompt.status_code == 200, r_prompt.text
+    prep = r_prompt.json()
+    assert "휴대용 무선 선풍기" in prep["prompt_text"]
+    assert "저소음 손풍기" in prep["prompt_text"]
+    assert "```json" in prep["prompt_text"]
+    assert prep["image_count"] == 3
+
+    # 2) Import messy web AI response (prose + fenced JSON + trailing comma)
+    messy_ai_response = """네! 요청하신 네이버 블로그 SEO 리뷰 초안입니다.
+
+```json
+{
+  "title_candidates": [
+    "휴대용 무선 선풍기 실물 후기, 저소음 손풍기 장단점",
+    "휴대용 무선 선풍기 구매 전 체크 3가지",
+    "휴대용 무선 선풍기 사무실 선풍기 실사용 메모"
+  ],
+  "selected_title": "휴대용 무선 선풍기 실물 후기, 저소음 손풍기 장단점",
+  "summary_quote": "출퇴근과 사무실에서 쓰기 좋은 휴대용 무선 선풍기 실물 리뷰",
+  "intro_paragraphs": [
+    "여름 출퇴근길마다 휴대용 무선 선풍기를 찾다가 직접 살펴보았습니다.",
+    "저소음 손풍기와 C타입 충전 지원 여부를 중점적으로 확인했습니다."
+  ],
+  "photo_sections": [
+    {
+      "image_index": 1,
+      "subheading": "1. 휴대용 무선 선풍기 전체 외관",
+      "caption": "깔끔한 매트 질감의 본체",
+      "alt_text": "휴대용 무선 선풍기 정면 실물 사진",
+      "body_paragraphs": ["한 손에 들어오는 크기라 가방에 쏙 들어갑니다."]
+    },
+    {
+      "image_index": 2,
+      "subheading": "2. C타입 충전 포트 및 버튼 마감",
+      "caption": "별도 케이블이 필요 없는 C타입 단자",
+      "alt_text": "휴대용 무선 선풍기 C타입 충전 디테일",
+      "body_paragraphs": ["사무실 선풍기로 쓸 때 스마트폰 케이블을 그대로 쓸 수 있어 편합니다."]
+    },
+    {
+      "image_index": 3,
+      "subheading": "3. 책상 위 거치 활용 모습",
+      "caption": "탁상용으로도 안정적인 거치감",
+      "alt_text": "사무실 선풍기 거치 사진",
+      "body_paragraphs": ["1단 바람은 조용해서 사무실에서도 부담이 적었습니다."]
+    }
+  ],
+  "pros": ["가벼운 무게와 휴대성", "C타입 충전 호환", "1단 저소음 운전"],
+  "cons": ["3단 최대 풍량에서는 소음이 다소 있음", "특가 시점에 따라 가격 변동"],
+  "recommended_for": ["출퇴근용 저소음 손풍기를 찾는 분", "사무실 선풍기가 필요한 직장인"],
+  "faqs": [
+    {"question": "사무실에서 써도 조용한가요?", "answer": "1단 기준으로는 무난하지만 3단은 소음이 느껴집니다."}
+  ],
+  "closing_paragraphs": ["지금까지 휴대용 무선 선풍기 실물 포인트를 정리해 보았습니다."],
+  "cta_label": "👉 토스쇼핑에서 상세 정보 보기",
+  "tags": ["휴대용무선선풍기", "저소음손풍기", "사무실선풍기", "C타입충전", "토스쇼핑", "미니선풍기", "여름필수템"],
+  "threads_post": "휴대용 무선 선풍기 실물 후기 정리했어요!",
+  "needs_user_check": [],
+}
+```
+
+도움이 되셨길 바랍니다!"""
+
+    files = [
+        ("images", ("01_front.jpg", _make_sample_jpeg(), "image/jpeg")),
+        ("images", ("02_detail.jpg", _make_sample_jpeg(), "image/jpeg")),
+        ("images", ("03_desk.jpg", _make_sample_jpeg(), "image/jpeg")),
+    ]
+    r_imp = client.post(
+        "/api/posts/import-result",
+        data={
+            "product_name": "저소음 휴대용 미니 선풍기",
+            "sharelink_url": "https://toss.im/_m/fan999",
+            "raw_ai_response": messy_ai_response,
+            "main_keyword": "휴대용 무선 선풍기",
+            "sub_keywords": "저소음 손풍기, 사무실 선풍기, C타입 충전",
+        },
+        files=files,
+    )
+    assert r_imp.status_code == 200, r_imp.text
+    post = r_imp.json()
+    assert post["ai_provider"] == "manual-seo"
+    assert post["main_keyword"] == "휴대용 무선 선풍기"
+    assert len(post["sub_keywords"]) == 3
+
+    checks = {c["key"]: c for c in post["compliance"]["checks"]}
+    assert checks["seo_title_keyword"]["passed"] is True
+    assert checks["seo_body_density"]["passed"] is True
+    assert checks["seo_sub_keywords"]["passed"] is True
+    assert post["compliance"]["ready_to_publish"] is True
+
+

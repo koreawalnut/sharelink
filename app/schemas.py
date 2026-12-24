@@ -98,6 +98,9 @@ class PostRecord(BaseModel):
     user_memo: str
     disclosure_text: str
     ai_provider: str
+    main_keyword: str = ""
+    sub_keywords: list[str] = Field(default_factory=list)
+    search_intent: str = ""
     images: list[UploadedImageInfo]
     content: GeneratedBlogContent
     selected_title: str
@@ -127,6 +130,17 @@ class PostUpdateRequest(BaseModel):
     sharelink_url: str | None = None
     sub_tag: str | None = None
     disclosure_text: str | None = None
+    main_keyword: str | None = None
+    sub_keywords: list[str] | None = None
+    search_intent: str | None = None
     status: Literal["draft", "published"] | None = None
     published_url: str | None = None
     content: GeneratedBlogContent | None = None
+
+
+class PreparedPromptResponse(BaseModel):
+    prompt_text: str
+    main_keyword: str
+    sub_keywords: list[str]
+    image_count: int
+    ai_shortcuts: list[dict[str, str]]

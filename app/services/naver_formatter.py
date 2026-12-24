@@ -304,8 +304,10 @@ def evaluate_compliance(
     images: list[UploadedImageInfo],
     sharelink_url: str,
     disclosure_text: str,
+    main_keyword: str = "",
+    sub_keywords: list[str] | None = None,
 ) -> ComplianceReport:
-    """토스 쉐어링크 약관, 공정위 지침 및 네이버 블로그 품질 기준을 점검한다."""
+    """토스 쉐어링크 약관, 공정위 지침 및 네이버 블로그 SEO·품질 기준을 점검한다."""
     checks: list[ComplianceCheckItem] = []
 
     # 1. 대가성 문구 검증
@@ -448,6 +450,72 @@ def evaluate_compliance(
             ),
         )
     )
+
+    # 9. SEO 메인 키워드 점검 (입력된 경우)
+    kw = (main_keyword or "").strip()
+    if kw:
+        kw_lower = kw.lower()
+        title_clean = (selected_title or "").strip()
+        title_idx = title_clean.lower().find(kw_lower)
+        title_kw_ok = 0 <= title_idx <= 16
+        checks.append(
+            ComplianceCheckItem(
+                key="seo_title_keyword",
+                label=f"SEO 제목 메인 키워드 ('{kw}')",
+                passed=title_kw_ok,
+                level="ok" if title_kw_ok else "warn",
+                message=(
+                    f"메인 키워드가 제목 앞쪽({title_idx + 1}번째 글자)에 잘 배치되었습니다."
+                    if title_kw_ok
+                    else (
+                        "메인 키워드가 제목 뒤쪽에 있습니다. 네이버 SEO를 위해 앞 15자 이내 배치를 권장합니다."
+                        if title_idx > 16
+                        else f"제목에 메인 키워드('{kw}')가 포함되어 있지 않습니다."
+                    )
+                ),
+            )
+        )
+
+        body_kw_count = full_body.lower().count(kw_lower)
+        density_ok = 2 <= body_kw_count <= 9
+        checks.append(
+            ComplianceCheckItem(
+                key="seo_body_density",
+                label=f"SEO 본문 키워드 빈도 ({body_kw_count}회)",
+                passed=density_ok,
+                level="ok" if density_ok else "warn",
+                message=(
+                    f"메인 키워드가 본문에 {body_kw_count}회 자연스럽게 분산되어 있습니다. (권장 3~8회)"
+                    if density_ok
+                    else (
+                        f"메인 키워드가 {body_kw_count}회 과도하게 반복됩니다. 키워드 도배 저품질 방지를 위해 줄여 주세요."
+                        if body_kw_count > 9
+                        else f"본문에 메인 키워드가 {body_kw_count}회만 등장합니다. 소제목·본문에 3~6회 자연스럽게 넣어 보세요."
+                    )
+                ),
+            )
+        )
+
+    # 10. SEO 서브·롱테일 키워드 반영률
+    subs = [k.strip() for k in (sub_keywords or []) if k and k.strip()]
+    if subs:
+        searchable = (selected_title + "\n" + full_body + "\n" + " ".join(content.tags)).lower()
+        matched = [k for k in subs if k.lower() in searchable]
+        sub_ok = len(matched) >= max(1, (len(subs) + 1) // 2)
+        missing = [k for k in subs if k not in matched]
+        checks.append(
+            ComplianceCheckItem(
+                key="seo_sub_keywords",
+                label=f"SEO 서브 키워드 반영 ({len(matched)}/{len(subs)})",
+                passed=sub_ok,
+                level="ok" if sub_ok else "warn",
+                message=(
+                    f"서브 키워드({', '.join(matched)})가 글에 자연스럽게 반영되었습니다."
+                    if sub_ok
+                    else f"누락된 서브 키워드: {', '.join(missing)} — 소제목이나 FAQ에 자연스럽게 추가해 보세요."
+                ),
+            )
+        )
 
     # 점수 계산
     score = 100

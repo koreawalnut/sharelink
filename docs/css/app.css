@@ -66,7 +66,7 @@ body {
 
 .gate-card {
   width: 100%;
-  max-width: 420px;
+  max-width: 440px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 20px;
@@ -116,6 +116,7 @@ body {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
+  transition: max-width 0.15s ease;
 }
 
 .app-header {
@@ -125,8 +126,9 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
-  background: rgba(255, 255, 255, 0.94);
+  gap: 10px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
+  background: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
 }
@@ -135,10 +137,11 @@ body {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .header-title {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 800;
 }
 
@@ -146,6 +149,54 @@ body {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* Mobile / PC View Toggle */
+.view-toggle {
+  display: inline-flex;
+  background: #eef2f7;
+  padding: 2px;
+  border-radius: 999px;
+}
+
+.view-toggle-btn {
+  border: none;
+  background: transparent;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.view-toggle-btn.active {
+  background: #fff;
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.pc-nav {
+  display: none;
+  gap: 6px;
+}
+
+.pc-nav-btn {
+  border: none;
+  background: transparent;
+  padding: 7px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.pc-nav-btn.active {
+  background: #eff6ff;
+  color: var(--toss-dark);
 }
 
 .app-main {
@@ -161,6 +212,82 @@ body {
   display: block;
 }
 
+/* Mode visibility defaults (Mobile Mode) */
+.pc-only-card,
+.pc-dropzone {
+  display: none;
+}
+
+.mobile-only-card {
+  display: block;
+}
+
+/* ================= PC MODE OVERRIDES ================= */
+body[data-view-mode="pc"] .app-shell {
+  max-width: 1280px;
+}
+
+body[data-view-mode="pc"] .pc-nav {
+  display: flex;
+}
+
+body[data-view-mode="pc"] .bottom-nav {
+  display: none;
+}
+
+body[data-view-mode="pc"] .app-main {
+  padding: 20px 24px 40px;
+}
+
+body[data-view-mode="pc"] .pc-only-card,
+body[data-view-mode="pc"] .pc-dropzone {
+  display: block;
+}
+
+body[data-view-mode="pc"] .mobile-only-card {
+  display: none;
+}
+
+body[data-view-mode="pc"] .create-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+body[data-view-mode="pc"] .copy-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 18px;
+  align-items: start;
+}
+
+body[data-view-mode="pc"] .copy-rail {
+  position: sticky;
+  top: 72px;
+}
+
+body[data-view-mode="pc"] .settings-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+body[data-view-mode="pc"] .photo-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 900px) {
+  body[data-view-mode="pc"] .create-layout,
+  body[data-view-mode="pc"] .copy-layout,
+  body[data-view-mode="pc"] .settings-grid {
+    grid-template-columns: 1fr;
+  }
+  body[data-view-mode="pc"] .copy-rail {
+    position: static;
+  }
+}
+
 /* Cards & Typography */
 .card {
   background: var(--surface);
@@ -168,6 +295,11 @@ body {
   border-radius: var(--radius);
   padding: 16px;
   margin-bottom: 12px;
+}
+
+.seo-card {
+  background: #f6fbf8;
+  border-color: #cdecd9;
 }
 
 .card h2 {
@@ -226,6 +358,11 @@ body {
   color: var(--warn-text);
 }
 
+.pill-seo {
+  background: #d1fae5;
+  color: #065f46;
+}
+
 /* Forms */
 .field {
   display: flex;
@@ -250,10 +387,10 @@ input[type="password"],
 select,
 textarea {
   width: 100%;
-  padding: 11px 12px;
+  padding: 10px 12px;
   border: 1px solid #d5dbe5;
   border-radius: 12px;
-  font-size: 15px;
+  font-size: 14px;
   font-family: inherit;
   color: var(--text);
   background: #fff;
@@ -320,6 +457,7 @@ textarea:focus {
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
+  text-decoration: none;
 }
 
 .btn:disabled {
@@ -383,11 +521,32 @@ textarea:focus {
 }
 
 /* Photo upload */
+.pc-dropzone {
+  border: 2px dashed #c7d2e4;
+  border-radius: 12px;
+  padding: 18px 14px;
+  text-align: center;
+  background: #f9fbff;
+  cursor: pointer;
+  margin: 10px 0;
+  font-size: 13px;
+}
+
+.pc-dropzone.dragover,
+.pc-dropzone:hover {
+  border-color: var(--toss);
+  background: #eff6ff;
+}
+
+.pc-dropzone strong {
+  display: block;
+}
+
 .photo-buttons {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
-  margin: 12px 0;
+  margin: 10px 0;
 }
 
 .photo-grid {
@@ -443,6 +602,83 @@ textarea:focus {
   padding: 5px 10px;
   font-size: 12px;
   cursor: pointer;
+}
+
+/* Generation mode tabs */
+.gen-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: #eef2f7;
+  padding: 4px;
+  border-radius: 12px;
+  margin-bottom: 12px;
+}
+
+.gen-mode-tab {
+  border: none;
+  background: transparent;
+  padding: 9px 8px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.gen-mode-tab.active {
+  background: #fff;
+  color: var(--text);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+.gen-panel {
+  display: none;
+}
+
+.gen-panel.active {
+  display: block;
+}
+
+.sub-step {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fbfcfe;
+}
+
+/* PC Preview Subtabs */
+.pc-subtabs {
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 14px;
+}
+
+.pc-subtab {
+  border: none;
+  background: transparent;
+  padding: 9px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+
+.pc-subtab.active {
+  color: var(--text);
+  border-bottom-color: var(--naver);
+}
+
+.pc-preview-wrap {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px 22px;
 }
 
 /* Copy Studio */
@@ -689,7 +925,7 @@ textarea:focus {
   gap: 8px;
 }
 
-/* Bottom Navigation */
+/* Bottom Navigation (Mobile mode) */
 .bottom-nav {
   position: fixed;
   left: 50%;
@@ -746,4 +982,11 @@ textarea:focus {
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
   z-index: 100;
   text-align: center;
+}
+
+body[data-view-mode="pc"] .toast {
+  bottom: 24px;
+  left: auto;
+  right: 24px;
+  transform: none;
 }
